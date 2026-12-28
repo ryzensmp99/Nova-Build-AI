@@ -1,8 +1,5 @@
 package com.novabuild.ai
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -117,7 +114,11 @@ fun NovaBuildApp(viewModel: NovaBuildViewModel) {
                         AppTab.PROJECTS -> ProjectsScreen(
                             viewModel = viewModel,
                             onOpenProjectDetail = { previewProject = it },
-                            onViewLogs = { logsProject = it }
+                            onViewLogs = { logsProject = it },
+                            onUpdateProject = {
+                                viewModel.loadProjectForUpdate(it)
+                                currentTab = AppTab.BUILD
+                            }
                         )
                         AppTab.LIVE -> LiveScreen(viewModel = viewModel)
                         AppTab.SETTINGS -> SettingsScreen(viewModel = viewModel)
@@ -129,7 +130,7 @@ fun NovaBuildApp(viewModel: NovaBuildViewModel) {
 }
 
 @Composable
-fun FloatingGlassBottomNav(
+private fun FloatingGlassBottomNav(
     currentTab: AppTab,
     onTabSelected: (AppTab) -> Unit,
     startColor: Color,
@@ -139,52 +140,59 @@ fun FloatingGlassBottomNav(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        val shape = RoundedCornerShape(22.dp)
-        val borderBrush = Brush.horizontalGradient(listOf(startColor.copy(alpha = 0.4f), endColor.copy(alpha = 0.4f)))
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(shape)
-                .background(Color(0xE60D1322))
-                .border(1.dp, borderBrush, shape)
-                .padding(vertical = 8.dp, horizontal = 12.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
+                .height(64.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xE60B101D), Color(0xE610182E))
+                    )
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(startColor.copy(alpha = 0.45f), Color.White.copy(alpha = 0.16f), endColor.copy(alpha = 0.45f))
+                    ),
+                    shape = RoundedCornerShape(22.dp)
+                )
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AppTab.values().forEach { tab ->
-                val selected = currentTab == tab
-                val pillShape = RoundedCornerShape(14.dp)
-                Box(
+            AppTab.entries.forEach { tab ->
+                val isSelected = currentTab == tab
+                Column(
                     modifier = Modifier
-                        .clip(pillShape)
-                        .background(
-                            if (selected) Brush.horizontalGradient(listOf(startColor.copy(alpha = 0.25f), endColor.copy(alpha = 0.25f)))
-                            else Color.Transparent
-                        )
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable { onTabSelected(tab) }
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.title,
-                            tint = if (selected) startColor else NovaTextDim,
-                            modifier = Modifier.size(20.dp)
+                        .background(
+                            if (isSelected) {
+                                Brush.horizontalGradient(listOf(startColor.copy(alpha = 0.2f), endColor.copy(alpha = 0.2f)))
+                            } else {
+                                Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                            }
                         )
-                        if (selected) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = tab.title,
-                                color = NovaTextWhite,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = tab.title,
+                        tint = if (isSelected) startColor else NovaTextDim,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = tab.title,
+                        color = if (isSelected) NovaTextWhite else NovaTextDim,
+                        fontSize = 11.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                    )
                 }
             }
         }
