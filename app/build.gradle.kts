@@ -25,35 +25,42 @@ android {
         }
     }
 
-    val keystorePath = System.getenv("KEYSTORE_FILE")
     signingConfigs {
-        if (!keystorePath.isNullOrEmpty() && File(keystorePath).exists()) {
-            create("fixed") {
-                storeFile = File(keystorePath)
-                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
-                keyAlias = System.getenv("KEY_ALIAS") ?: ""
-                keyPassword = System.getenv("KEY_PASSWORD") ?: ""
+        create("release") {
+            val envKeystore = System.getenv("KEYSTORE_FILE")
+            val localAppKeystore = file("release.keystore")
+            val localRootKeystore = rootProject.file("release.keystore")
+            val resolvedKeystore = when {
+                !envKeystore.isNullOrBlank() && File(envKeystore).exists() -> File(envKeystore)
+                localAppKeystore.exists() -> localAppKeystore
+                localRootKeystore.exists() -> localRootKeystore
+                else -> null
             }
+
+            if (resolvedKeystore != null) {
+                storeFile = resolvedKeystore
+                storePassword = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() } ?: "novabuild123"
+                keyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotEmpty() } ?: "novabuild"
+                keyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotEmpty() } ?: "novabuild123"
+            } else {
+                initWith(signingConfigs.getByName("debug"))
+            }
+            enableV1Signing = true
+            enableV2Signing = true
         }
     }
 
     buildTypes {
-        release {
+        getByName("release") {
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            val fixedSigning = signingConfigs.findByName("fixed")
-            if (fixedSigning != null) {
-                signingConfig = fixedSigning
-            }
+            signingConfig = signingConfigs.getByName("release")
         }
-        debug {
-            val fixedSigning = signingConfigs.findByName("fixed")
-            if (fixedSigning != null) {
-                signingConfig = fixedSigning
-            }
+        getByName("debug") {
+            isMinifyEnabled = false
         }
     }
 
