@@ -1,7 +1,6 @@
 package com.novabuild.ai.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -107,11 +106,10 @@ fun ProjectDetailScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Done button loads straight into BuildScreen in Update Mode
         GlowGradientButton(
-            text = "Done (Load into Build Update Mode)",
+            text = "Done — Load into Build (Update Mode)",
             onClick = {
-                viewModel.loadProjectIntoBuild(project)
+                viewModel.loadProjectForUpdate(project)
                 onDoneLoadToBuild()
             },
             modifier = Modifier.fillMaxWidth(),
@@ -119,5 +117,7 @@ fun ProjectDetailScreen(
             endColor = endColor,
             icon = Icons.Default.Check
         )
+
+        Spacer(modifier = Modifier.height(16.dp))
     }
 }
