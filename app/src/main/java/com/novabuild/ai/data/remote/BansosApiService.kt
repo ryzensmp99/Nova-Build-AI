@@ -1,6 +1,7 @@
 package com.novabuild.ai.data.remote
 
 import com.google.gson.Gson
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,6 +28,10 @@ class BansosApiService(
             .build()
     }
 
+    private fun cleanUrl(raw: String): String {
+        return raw.trim().trimEnd('/')
+    }
+
     suspend fun fetchModels(): Result<List<String>> = withContext(Dispatchers.IO) {
         try {
             val url = cleanUrl(getBaseUrl()) + "/models"
@@ -42,6 +47,7 @@ class BansosApiService(
                 }
                 val bodyStr = response.body?.string().orEmpty()
                 val json = gson.fromJson(bodyStr, JsonObject::class.java)
+                    ?: return@withContext Result.failure(Exception("Empty JSON response from /models"))
                 val dataArray = json.getAsJsonArray("data")
                 val list = mutableListOf<String>()
                 if (dataArray != null) {
@@ -67,7 +73,7 @@ class BansosApiService(
             val url = cleanUrl(getBaseUrl()) + "/chat/completions"
             val payload = JsonObject().apply {
                 addProperty("model", model)
-                val messages = com.google.gson.JsonArray().apply {
+                val messages = JsonArray().apply {
                     add(JsonObject().apply {
                         addProperty("role", "system")
                         addProperty("content", systemPrompt)
@@ -93,50 +99,26 @@ class BansosApiService(
                 if (!response.isSuccessful) {
                     val errorMsg = try {
                         val errJson = gson.fromJson(bodyStr, JsonObject::class.java)
-                        errJson.getAsJsonObject("error")?.get("message")?.asString ?: bodyStr
+                        errJson?.getAsJsonObject("error")?.get("message")?.asString ?: bodyStr
                     } catch (_: Exception) {
                         bodyStr
                     }
                     return@withContext Result.failure(Exception("Error [${response.code}]: $errorMsg"))
                 }
                 val json = gson.fromJson(bodyStr, JsonObject::class.java)
+                    ?: return@withContext Result.failure(Exception("Empty JSON response from /chat/completions"))
                 val choices = json.getAsJsonArray("choices")
                 if (choices != null && choices.size() > 0) {
                     val firstChoice = choices[0].asJsonObject
                     val messageObj = firstChoice.getAsJsonObject("message")
-                    val content = messageObj.get("content")?.asString.orEmpty()
+                    val content = messageObj?.get("content")?.asString.orEmpty()
                     Result.success(content)
                 } else {
-                    Result.failure(Exception("Invalid or empty response structure from bansos.gratis"))
+                    Result.failure(Exception("No completion choices returned by model $model"))
                 }
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
-    }
-
-    suspend fun testGithubToken(token: String, owner: String): Result<String> = withContext(Dispatchers.IO) {
-        try {
-            val request = Request.Builder()
-                .url("https://api.github.com/user")
-                .header("Authorization", "Bearer ${token.trim()}")
-                .header("Accept", "application/vnd.github.v3+json")
-                .get()
-                .build()
-
-            buildClient().newCall(request).execute().use { response ->
-                if (response.isSuccessful) {
-                    Result.success("GitHub Token valid. Connected as authenticated user.")
-                } else {
-                    Result.failure(Exception("GitHub HTTP ${response.code}: Check your PAT and permissions."))
-                }
-            }
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    private fun cleanUrl(url: String): String {
-        return url.trim().trimEnd('/')
     }
 }
