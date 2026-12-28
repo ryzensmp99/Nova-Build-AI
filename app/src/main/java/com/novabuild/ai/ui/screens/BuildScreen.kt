@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,8 +30,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Games
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -70,7 +69,6 @@ fun BuildScreen(viewModel: NovaBuildViewModel) {
 
     val scrollState = rememberScrollState()
 
-    // Java -> Exact Full Versions Map
     val javaVersionsMap = mapOf(
         "Java 27" to listOf("26.3", "26.2", "26.1.2", "26.1"),
         "Java 25" to listOf("26.3", "26.2", "26.1.2", "26.1"),
@@ -82,6 +80,18 @@ fun BuildScreen(viewModel: NovaBuildViewModel) {
         )
     )
 
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = startColor,
+        unfocusedBorderColor = Color(0x33FFFFFF),
+        focusedTextColor = NovaTextWhite,
+        unfocusedTextColor = NovaTextWhite,
+        focusedLabelColor = startColor,
+        unfocusedLabelColor = NovaTextDim,
+        cursorColor = startColor,
+        focusedContainerColor = Color(0x220B101D),
+        unfocusedContainerColor = Color(0x220B101D)
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -89,7 +99,6 @@ fun BuildScreen(viewModel: NovaBuildViewModel) {
             .verticalScroll(scrollState)
             .padding(16.dp)
     ) {
-        // Top Glass Bar: Active Model Selector + Fallback Toggle
         GlassCard(startColor = startColor, endColor = endColor, intensity = intensity) {
             Column {
                 Row(
@@ -99,62 +108,61 @@ fun BuildScreen(viewModel: NovaBuildViewModel) {
                 ) {
                     Column {
                         Text(
-                            text = "ACTIVE AI ENGINE",
-                            color = NovaTextDim,
-                            fontSize = 11.sp,
+                            text = "Nova Build Studio",
+                            color = NovaTextWhite,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = viewModel.activeModel.value,
+                            text = "Active: ${viewModel.activeModel.value}",
                             color = startColor,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Black
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Auto Fallback",
-                            color = NovaTextWhite,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(end = 8.dp)
-                        )
+                        Text(text = "Fallback", color = NovaTextDim, fontSize = 11.sp)
+                        Spacer(modifier = Modifier.width(6.dp))
                         Switch(
                             checked = viewModel.autoFallback.value,
-                            onCheckedChange = { viewModel.autoFallback.value = it },
+                            onCheckedChange = { viewModel.toggleAutoFallback(it) },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.Black,
-                                checkedTrackColor = startColor
+                                checkedTrackColor = startColor,
+                                uncheckedThumbColor = NovaTextDim,
+                                uncheckedTrackColor = Color(0x33FFFFFF)
                             )
                         )
                     }
                 }
+
                 Spacer(modifier = Modifier.height(10.dp))
-                // Horizontal 12 models quick pill row
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    viewModel.modelPriorityOrder.forEachIndexed { index, modelName ->
-                        val isSelected = modelName == viewModel.activeModel.value
+                    viewModel.modelPriorityOrder.forEachIndexed { index, model ->
+                        val selected = viewModel.activeModel.value == model
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    if (isSelected)
+                                    if (selected) {
                                         Brush.horizontalGradient(listOf(startColor, endColor))
-                                    else
-                                        Brush.linearGradient(listOf(Color(0x22FFFFFF), Color(0x11FFFFFF)))
+                                    } else {
+                                        Brush.horizontalGradient(listOf(Color(0x22FFFFFF), Color(0x11FFFFFF)))
+                                    }
                                 )
-                                .clickable { viewModel.activeModel.value = modelName }
+                                .clickable { viewModel.selectActiveModel(model) }
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
                             Text(
-                                text = "#${index + 1} $modelName",
-                                color = if (isSelected) Color.Black else NovaTextWhite,
+                                text = "${index + 1}. $model",
+                                color = if (selected) Color.Black else NovaTextWhite,
                                 fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                             )
                         }
                     }
@@ -162,13 +170,11 @@ fun BuildScreen(viewModel: NovaBuildViewModel) {
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Update Mode Banner (if editing existing project)
         if (viewModel.updatingProjectId.value != null) {
+            Spacer(modifier = Modifier.height(12.dp))
             GlassCard(
                 startColor = NovaAmber,
-                endColor = NovaRed,
+                endColor = startColor,
                 intensity = intensity
             ) {
                 Row(
@@ -177,67 +183,48 @@ fun BuildScreen(viewModel: NovaBuildViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Default.Edit, contentDescription = null, tint = NovaAmber)
+                        Icon(Icons.Default.Edit, contentDescription = null, tint = NovaAmber, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
-                            Text(
-                                text = "Updating Mode",
-                                color = NovaAmber,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = viewModel.updatingProjectName.value ?: "Project",
-                                color = NovaTextWhite,
-                                fontSize = 12.sp
-                            )
+                            Text(text = "Update Mode Active", color = NovaAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(text = viewModel.updatingProjectName.value ?: "", color = NovaTextWhite, fontSize = 13.sp)
                         }
                     }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0x33FF0000))
-                            .clickable { viewModel.cancelUpdateMode() }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text(text = "Cancel Edit", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = { viewModel.cancelUpdateMode() }) {
+                        Icon(Icons.Default.Close, contentDescription = "Cancel Update", tint = NovaTextWhite)
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(14.dp))
         }
 
-        // Category Selector Chips
-        Text(text = "1. Build Category", color = NovaTextWhite, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(text = "Build Category", color = NovaTextWhite, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(8.dp))
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            BuildCategory.values().forEach { category ->
+            BuildCategory.entries.forEach { category ->
                 val selected = viewModel.selectedCategory.value == category
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (selected) Brush.horizontalGradient(listOf(startColor, endColor))
-                            else Brush.linearGradient(listOf(Color(0x1AFFFFFF), Color(0x10FFFFFF)))
-                        )
+                        .background(if (selected) startColor.copy(alpha = 0.22f) else Color(0x18FFFFFF))
                         .border(
-                            1.dp,
-                            if (selected) startColor else Color(0x22FFFFFF),
+                            BorderStroke(1.dp, if (selected) startColor else Color(0x28FFFFFF)),
                             RoundedCornerShape(12.dp)
                         )
                         .clickable { viewModel.selectedCategory.value = category }
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     Text(
                         text = category.label,
-                        color = if (selected) Color.Black else NovaTextWhite,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        fontSize = 13.sp
+                        color = if (selected) startColor else NovaTextWhite,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                     )
                 }
             }
@@ -245,191 +232,162 @@ fun BuildScreen(viewModel: NovaBuildViewModel) {
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Category Configuration Box
         GlassCard(startColor = startColor, endColor = endColor, intensity = intensity) {
             Column {
                 when (viewModel.selectedCategory.value) {
-                    BuildCategory.MINECRAFT_PLUGIN -> {
-                        Text(text = "Server Software:", color = NovaTextDim, fontSize = 12.sp)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Paper", "Spigot", "Purpur").forEach { sw ->
-                                val isSw = viewModel.mcPluginSoftware.value == sw
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isSw) startColor else Color(0x22FFFFFF))
-                                        .clickable { viewModel.mcPluginSoftware.value = sw }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Text(text = sw, color = if (isSw) Color.Black else NovaTextWhite, fontSize = 12.sp)
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(text = "Java Version Target:", color = NovaTextDim, fontSize = 12.sp)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Java 27", "Java 25", "Java 21", "Java 17").forEach { jv ->
-                                val isJv = viewModel.selectedJavaVersion.value == jv
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isJv) endColor else Color(0x22FFFFFF))
-                                        .clickable {
-                                            viewModel.selectedJavaVersion.value = jv
-                                            viewModel.selectedMcVersion.value = javaVersionsMap[jv]?.firstOrNull() ?: "1.21.4"
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Text(text = jv, color = if (isJv) Color.White else NovaTextWhite, fontSize = 12.sp)
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(text = "Full Minecraft Version Selector (Every version explicit):", color = NovaTextDim, fontSize = 12.sp)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        val currentVersionList = javaVersionsMap[viewModel.selectedJavaVersion.value] ?: emptyList()
+                    BuildCategory.MINECRAFT_PLUGIN, BuildCategory.MINECRAFT_MOD -> {
+                        val isPlugin = viewModel.selectedCategory.value == BuildCategory.MINECRAFT_PLUGIN
+                        Text(
+                            text = if (isPlugin) "Server Software" else "Mod Loader",
+                            color = startColor,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val targets = if (isPlugin) listOf("Paper", "Spigot", "Purpur") else listOf("Fabric", "NeoForge", "Forge", "Quilt")
+                        val currentTarget = if (isPlugin) viewModel.mcPluginSoftware.value else viewModel.mcModLoader.value
                         FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            targets.forEach { target ->
+                                val selected = currentTarget == target
+                                SelectableChip(
+                                    label = target,
+                                    selected = selected,
+                                    accent = startColor,
+                                    onClick = {
+                                        if (isPlugin) viewModel.mcPluginSoftware.value = target else viewModel.mcModLoader.value = target
+                                    }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(text = "Java Version", color = startColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            javaVersionsMap.keys.forEach { javaVer ->
+                                val selected = viewModel.selectedJavaVersion.value == javaVer
+                                SelectableChip(
+                                    label = javaVer,
+                                    selected = selected,
+                                    accent = endColor,
+                                    onClick = {
+                                        viewModel.selectedJavaVersion.value = javaVer
+                                        val versions = javaVersionsMap[javaVer].orEmpty()
+                                        if (versions.isNotEmpty() && viewModel.selectedMcVersion.value !in versions) {
+                                            viewModel.selectedMcVersion.value = versions.first()
+                                        }
+                                    }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(text = "Minecraft Version", color = startColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val mcList = javaVersionsMap[viewModel.selectedJavaVersion.value] ?: javaVersionsMap["Java 21"].orEmpty()
+                        FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            currentVersionList.forEach { mcVer ->
-                                val isVer = viewModel.selectedMcVersion.value == mcVer
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (isVer) startColor else Color(0x18FFFFFF))
-                                        .clickable { viewModel.selectedMcVersion.value = mcVer }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                                ) {
-                                    Text(text = mcVer, color = if (isVer) Color.Black else NovaTextWhite, fontSize = 11.sp)
-                                }
-                            }
-                        }
-                    }
-
-                    BuildCategory.MINECRAFT_MOD -> {
-                        Text(text = "Mod Loader:", color = NovaTextDim, fontSize = 12.sp)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Fabric", "NeoForge", "Forge", "Quilt").forEach { loader ->
-                                val isLoader = viewModel.mcModLoader.value == loader
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isLoader) startColor else Color(0x22FFFFFF))
-                                        .clickable { viewModel.mcModLoader.value = loader }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Text(text = loader, color = if (isLoader) Color.Black else NovaTextWhite, fontSize = 12.sp)
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(text = "Java Version Target:", color = NovaTextDim, fontSize = 12.sp)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Java 27", "Java 25", "Java 21", "Java 17").forEach { jv ->
-                                val isJv = viewModel.selectedJavaVersion.value == jv
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isJv) endColor else Color(0x22FFFFFF))
-                                        .clickable {
-                                            viewModel.selectedJavaVersion.value = jv
-                                            viewModel.selectedMcVersion.value = javaVersionsMap[jv]?.firstOrNull() ?: "1.21.4"
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Text(text = jv, color = if (isJv) Color.White else NovaTextWhite, fontSize = 12.sp)
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(text = "Select Exact MC Version:", color = NovaTextDim, fontSize = 12.sp)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        val currentVersionList = javaVersionsMap[viewModel.selectedJavaVersion.value] ?: emptyList()
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            currentVersionList.forEach { mcVer ->
-                                val isVer = viewModel.selectedMcVersion.value == mcVer
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (isVer) startColor else Color(0x18FFFFFF))
-                                        .clickable { viewModel.selectedMcVersion.value = mcVer }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                                ) {
-                                    Text(text = mcVer, color = if (isVer) Color.Black else NovaTextWhite, fontSize = 11.sp)
-                                }
+                            mcList.forEach { ver ->
+                                SelectableChip(
+                                    label = ver,
+                                    selected = viewModel.selectedMcVersion.value == ver,
+                                    accent = startColor,
+                                    onClick = { viewModel.selectedMcVersion.value = ver }
+                                )
                             }
                         }
                     }
 
                     BuildCategory.APP_GAME -> {
-                        Text(text = "Mode: Android App vs Godot Engine 4 Game", color = NovaTextDim, fontSize = 12.sp)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            listOf(AppGameSubMode.ANDROID_APP to "Native Android App", AppGameSubMode.GODOT_GAME to "Godot Engine 4").forEach { (mode, title) ->
-                                val isMode = viewModel.appGameSubMode.value == mode
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isMode) startColor else Color(0x22FFFFFF))
-                                        .clickable { viewModel.appGameSubMode.value = mode }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                                ) {
-                                    Text(text = title, color = if (isMode) Color.Black else NovaTextWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Games, contentDescription = null, tint = startColor, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = "App & Godot 4 Studio", color = startColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
-
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SelectableChip(
+                                label = "Android App",
+                                selected = viewModel.appGameSubMode.value == AppGameSubMode.ANDROID_APP,
+                                accent = startColor,
+                                onClick = { viewModel.appGameSubMode.value = AppGameSubMode.ANDROID_APP }
+                            )
+                            SelectableChip(
+                                label = "Godot 4 Game",
+                                selected = viewModel.appGameSubMode.value == AppGameSubMode.GODOT_GAME,
+                                accent = startColor,
+                                onClick = { viewModel.appGameSubMode.value = AppGameSubMode.GODOT_GAME }
+                            )
+                        }
                         if (viewModel.appGameSubMode.value == AppGameSubMode.GODOT_GAME) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(text = "Godot Dimension & Genre:", color = NovaTextDim, fontSize = 12.sp)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(text = "Dimension", color = NovaTextDim, fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(GodotDimension.TWO_D to "2D Engine", GodotDimension.THREE_D to "3D Engine").forEach { (dim, label) ->
-                                    val isDim = viewModel.godotDimension.value == dim
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (isDim) endColor else Color(0x22FFFFFF))
-                                            .clickable { viewModel.godotDimension.value = dim }
-                                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                                    ) {
-                                        Text(text = label, color = Color.White, fontSize = 11.sp)
-                                    }
+                                SelectableChip(
+                                    label = "2D",
+                                    selected = viewModel.godotDimension.value == GodotDimension.TWO_D,
+                                    accent = endColor,
+                                    onClick = { viewModel.godotDimension.value = GodotDimension.TWO_D }
+                                )
+                                SelectableChip(
+                                    label = "3D",
+                                    selected = viewModel.godotDimension.value == GodotDimension.THREE_D,
+                                    accent = endColor,
+                                    onClick = { viewModel.godotDimension.value = GodotDimension.THREE_D }
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(text = "Genre", color = NovaTextDim, fontSize = 12.sp)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf("Survival / RPG", "Platformer", "FPS / Arena", "Puzzle", "Simulation").forEach { genre ->
+                                    SelectableChip(
+                                        label = genre,
+                                        selected = viewModel.godotGenre.value == genre,
+                                        accent = startColor,
+                                        onClick = { viewModel.godotGenre.value = genre }
+                                    )
                                 }
                             }
                         }
                     }
 
                     BuildCategory.PANEL_SCRIPT -> {
-                        Text(text = "Panel Generator:", color = NovaTextDim, fontSize = 12.sp)
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Terminal, contentDescription = null, tint = startColor, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = "MinxPanel / install.sh Automation", color = startColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Includes install.sh, systemd daemon script, and Web HTML dashboard interface.",
-                            color = NovaTextWhite,
+                            text = "Generates installer scripts (install.sh), Docker/systemd configs, firewall rules, and deployment dashboards.",
+                            color = NovaTextDim,
                             fontSize = 12.sp
                         )
                     }
 
                     BuildCategory.MINE_LAUNCHER -> {
-                        Text(text = "Minex Launcher Edition:", color = NovaTextDim, fontSize = 12.sp)
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Computer, contentDescription = null, tint = startColor, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = "Minex Edition Launcher", color = startColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Futuristic Android Minecraft Launcher with full glassmorphic UI, Auth, and runtime management.",
-                            color = NovaTextWhite,
+                            text = "Futuristic Minecraft Android Glass Launcher Edition with modpack manager, account hub, and custom theme presets.",
+                            color = NovaTextDim,
                             fontSize = 12.sp
                         )
                     }
@@ -439,48 +397,29 @@ fun BuildScreen(viewModel: NovaBuildViewModel) {
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // GitHub Repo Input
-        Text(text = "2. Repository / Build Name", color = NovaTextWhite, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(6.dp))
         OutlinedTextField(
             value = viewModel.repoName.value,
             onValueChange = { viewModel.repoName.value = it },
+            label = { Text("Project / Repository Name") },
+            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = startColor,
-                unfocusedBorderColor = Color(0x33FFFFFF),
-                focusedTextColor = NovaTextWhite,
-                unfocusedTextColor = NovaTextWhite
-            ),
-            shape = RoundedCornerShape(12.dp),
-            singleLine = true
+            colors = fieldColors
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Prompt Editor
-        Text(text = "3. AI Build Prompt & Feature Requirements", color = NovaTextWhite, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(6.dp))
         OutlinedTextField(
             value = viewModel.promptInput.value,
             onValueChange = { viewModel.promptInput.value = it },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(140.dp),
-            placeholder = { Text("Describe features, commands, events, config files, permissions, UI styles...", color = NovaTextDim) },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = startColor,
-                unfocusedBorderColor = Color(0x33FFFFFF),
-                focusedTextColor = NovaTextWhite,
-                unfocusedTextColor = NovaTextWhite
-            ),
-            shape = RoundedCornerShape(12.dp)
+            label = { Text("Describe what to build...") },
+            minLines = 4,
+            maxLines = 8,
+            modifier = Modifier.fillMaxWidth(),
+            colors = fieldColors
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Build Progress Bar when building
-        if (viewModel.isBuilding.value) {
+        if (viewModel.isBuilding.value || viewModel.currentBuildStep.value != "Idle") {
+            Spacer(modifier = Modifier.height(14.dp))
             GlassCard(startColor = startColor, endColor = endColor, intensity = intensity) {
                 Column {
                     Row(
@@ -488,52 +427,82 @@ fun BuildScreen(viewModel: NovaBuildViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(text = viewModel.currentBuildStep.value, color = NovaTextWhite, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = startColor, strokeWidth = 2.dp)
+                        Text(
+                            text = viewModel.currentBuildStep.value,
+                            color = if (viewModel.currentBuildStep.value.startsWith("Failed")) NovaRed else NovaGreen,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "${(viewModel.buildProgress.value * 100).toInt()}%",
+                            color = NovaTextWhite,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     LinearProgressIndicator(
-                        progress = viewModel.buildProgress.value,
-                        modifier = Modifier.fillMaxWidth(),
+                        progress = { viewModel.buildProgress.value },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(4.dp)),
                         color = startColor,
                         trackColor = Color(0x33FFFFFF)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
         }
 
-        // Action Buttons: Start Build & Cancel Build
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (viewModel.isBuilding.value) {
             GlowGradientButton(
-                text = if (viewModel.isBuilding.value) "Generating..." else "Start Build",
+                text = "Stop Build",
+                onClick = { viewModel.stopBuild() },
+                modifier = Modifier.fillMaxWidth(),
+                startColor = NovaRed,
+                endColor = NovaAmber,
+                icon = Icons.Default.Stop
+            )
+        } else {
+            GlowGradientButton(
+                text = if (viewModel.updatingProjectId.value != null) "Update Project" else "Launch Build",
                 onClick = { viewModel.startBuild() },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
                 startColor = startColor,
                 endColor = endColor,
-                icon = Icons.Default.AutoAwesome,
-                enabled = !viewModel.isBuilding.value
+                icon = if (viewModel.updatingProjectId.value != null) Icons.Default.Build else Icons.Default.AutoAwesome
             )
-            if (viewModel.isBuilding.value) {
-                Box(
-                    modifier = Modifier
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0x33FF3366))
-                        .border(1.dp, NovaRed, RoundedCornerShape(14.dp))
-                        .clickable { viewModel.cancelBuild() }
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Default.Stop, contentDescription = null, tint = NovaRed)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = "Cancel", color = NovaRed, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
         }
 
-        Spacer(modifier = Modifier.height(40.dp))
+        Spacer(modifier = Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun SelectableChip(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) accent.copy(alpha = 0.25f) else Color(0x18FFFFFF))
+            .border(
+                BorderStroke(1.dp, if (selected) accent else Color(0x28FFFFFF)),
+                RoundedCornerShape(8.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = label,
+            color = if (selected) accent else NovaTextWhite,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+        )
     }
 }
