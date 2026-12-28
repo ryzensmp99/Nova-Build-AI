@@ -1,10 +1,10 @@
 package com.novabuild.ai.viewmodel
 
 import android.app.Application
-import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.novabuild.ai.data.model.AppGameSubMode
@@ -14,12 +14,16 @@ import com.novabuild.ai.data.model.GodotDimension
 import com.novabuild.ai.data.model.LogEntry
 import com.novabuild.ai.data.model.LogLevel
 import com.novabuild.ai.data.model.ProjectItem
-import com.novabuild.ai.data.model.ThemePresets
 import com.novabuild.ai.data.preferences.PreferenceManager
 import com.novabuild.ai.data.remote.BansosApiService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 
 class NovaBuildViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = PreferenceManager(application)
@@ -29,12 +33,10 @@ class NovaBuildViewModel(application: Application) : AndroidViewModel(applicatio
         getTimeoutSeconds = { prefs.timeoutSeconds }
     )
 
-    // Theme state
     val startColor = mutableStateOf(Color(prefs.startColorHex))
     val endColor = mutableStateOf(Color(prefs.endColorHex))
     val colorIntensity = mutableStateOf(prefs.colorIntensity)
 
-    // Settings state
     val bansosApiKey = mutableStateOf(prefs.bansosApiKey)
     val baseUrl = mutableStateOf(prefs.baseUrl)
     val githubToken = mutableStateOf(prefs.githubToken)
@@ -44,13 +46,11 @@ class NovaBuildViewModel(application: Application) : AndroidViewModel(applicatio
     val hapticsEnabled = mutableStateOf(prefs.hapticsEnabled)
     val timeoutSeconds = mutableStateOf(prefs.timeoutSeconds)
 
-    // 12-Model priority order
     val modelPriorityOrder = mutableStateListOf<String>().apply {
         addAll(prefs.modelPriorityOrder)
     }
     val activeModel = mutableStateOf(prefs.activeModel)
 
-    // Build Screen state
     val selectedCategory = mutableStateOf(BuildCategory.MINECRAFT_PLUGIN)
     val mcPluginSoftware = mutableStateOf("Paper")
     val mcModLoader = mutableStateOf("Fabric")
@@ -67,12 +67,10 @@ class NovaBuildViewModel(application: Application) : AndroidViewModel(applicatio
     val updatingProjectId = mutableStateOf<String?>(null)
     val updatingProjectName = mutableStateOf<String?>(null)
 
-    // Projects State
     val projectsList = mutableStateListOf<ProjectItem>().apply {
         addAll(prefs.getSavedProjects())
     }
 
-    // Logs / Live Terminal State
     val liveLogs = mutableStateListOf<LogEntry>()
     val bansosTestStatus = mutableStateOf<String?>(null)
     val githubTestStatus = mutableStateOf<String?>(null)
@@ -86,15 +84,20 @@ class NovaBuildViewModel(application: Application) : AndroidViewModel(applicatio
     fun addLog(level: LogLevel, message: String, model: String? = null) {
         liveLogs.add(0, LogEntry(level = level, message = message, model = model))
         if (liveLogs.size > 250) {
-            liveLogs.removeLast()
+            liveLogs.removeAt(liveLogs.lastIndex)
         }
+    }
+
+    fun clearLogs() {
+        liveLogs.clear()
+        addLog(LogLevel.INFO, "Live console cleared.")
     }
 
     fun setTheme(start: Color, end: Color) {
         startColor.value = start
         endColor.value = end
-        prefs.startColorHex = start.value.toLong()
-        prefs.endColorHex = end.value.toLong()
+        prefs.startColorHex = start.toArgb().toLong() and 0xFFFFFFFFL
+        prefs.endColorHex = end.toArgb().toLong() and 0xFFFFFFFFL
     }
 
     fun setIntensity(intensity: ColorIntensity) {
@@ -103,237 +106,353 @@ class NovaBuildViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun saveCredentials(key: String, url: String, ghToken: String, ghOwner: String) {
-        bansosApiKey.value = key
-        baseUrl.value = url
-        githubToken.value = ghToken
-        githubOwner.value = ghOwner
-        prefs.bansosApiKey = key
-        prefs.baseUrl = url
-        prefs.githubToken = ghToken
-        prefs.githubOwner = ghOwner
+        bansosApiKey.value = key.trim()
+        baseUrl.value = url.trim()
+        githubToken.value = ghToken.trim()
+        githubOwner.value = ghOwner.trim()
+        prefs.bansosApiKey = bansosApiKey.value
+        prefs.baseUrl = baseUrl.value
+        prefs.githubToken = githubToken.value
+        prefs.githubOwner = githubOwner.value
         addLog(LogLevel.SUCCESS, "Credentials saved successfully.")
     }
 
     fun moveModelUp(index: Int) {
-        if (index > 0) {
+        if (index > 0 && index < modelPriorityOrder.size) {
             val item = modelPriorityOrder.removeAt(index)
             modelPriorityOrder.add(index - 1, item)
             prefs.modelPriorityOrder = modelPriorityOrder.toList()
+            addLog(LogLevel.INFO, "Moved $item up to priority #${index}.", model = item)
         }
     }
 
     fun moveModelDown(index: Int) {
-        if (index < modelPriorityOrder.size - 1) {
+        if (index >= 0 && index < modelPriorityOrder.lastIndex) {
             val item = modelPriorityOrder.removeAt(index)
             modelPriorityOrder.add(index + 1, item)
             prefs.modelPriorityOrder = modelPriorityOrder.toList()
+            addLog(LogLevel.INFO, "Moved $item down to priority #${index + 2}.", model = item)
         }
     }
 
     fun resetModelPriority() {
         modelPriorityOrder.clear()
         modelPriorityOrder.addAll(PreferenceManager.DEFAULT_12_MODELS)
-        activeModel.value = PreferenceManager.DEFAULT_12_MODELS.first()
         prefs.modelPriorityOrder = PreferenceManager.DEFAULT_12_MODELS
-        prefs.activeModel = activeModel.value
-        addLog(LogLevel.INFO, "Model priority reset to Power -> Fast (12 Models).")
+        selectActiveModel(PreferenceManager.DEFAULT_12_MODELS.first())
+        addLog(LogLevel.INFO, "Model priority queue reset to Power -> Fast default (12 models).")
+    }
+
+    fun selectActiveModel(model: String) {
+        activeModel.value = model
+        prefs.activeModel = model
+        addLog(LogLevel.INFO, "Active model set to $model", model = model)
+    }
+
+    fun toggleAutoFallback(enabled: Boolean) {
+        autoFallback.value = enabled
+        prefs.autoFallback = enabled
+        addLog(LogLevel.INFO, "Auto/Smart Fallback ${if (enabled) "enabled" else "disabled"}.")
+    }
+
+    fun toggleAutoFixCi(enabled: Boolean) {
+        autoFixCi.value = enabled
+        prefs.autoFixCi = enabled
+        addLog(LogLevel.INFO, "Auto-Fix CI ${if (enabled) "enabled" else "disabled"}.")
+    }
+
+    fun toggleHaptics(enabled: Boolean) {
+        hapticsEnabled.value = enabled
+        prefs.hapticsEnabled = enabled
+    }
+
+    fun setTimeoutSeconds(seconds: Int) {
+        val clamped = seconds.coerceIn(15, 120)
+        timeoutSeconds.value = clamped
+        prefs.timeoutSeconds = clamped
+        addLog(LogLevel.INFO, "API timeout updated to ${clamped}s.")
     }
 
     fun testBansosConnection() {
+        if (bansosApiKey.value.isBlank()) {
+            bansosTestStatus.value = "Error: Enter your bansos.gratis API key first."
+            addLog(LogLevel.ERROR, "Bansos connection test aborted: missing API key.")
+            return
+        }
+        bansosTestStatus.value = "Testing connection to ${baseUrl.value}..."
+        addLog(LogLevel.INFO, "Testing bansos.gratis /models endpoint...")
         viewModelScope.launch {
-            bansosTestStatus.value = "Testing..."
-            addLog(LogLevel.INFO, "Testing bansos.gratis connection at ${baseUrl.value}...")
             val result = apiService.fetchModels()
             result.onSuccess { models ->
-                val msg = "Success: Connected! (${models.size} models reported by endpoint)"
+                val msg = "Connected! ${models.size} live models reported."
                 bansosTestStatus.value = msg
                 addLog(LogLevel.SUCCESS, msg)
             }.onFailure { err ->
-                val msg = "Failed: ${err.message}"
+                val msg = "Failed: ${err.message ?: "Unknown error"}"
                 bansosTestStatus.value = msg
-                addLog(LogLevel.ERROR, msg)
+                addLog(LogLevel.ERROR, "Bansos test failed: ${err.message}")
             }
         }
     }
 
     fun testGithubConnection() {
+        val token = githubToken.value.trim()
+        if (token.isEmpty()) {
+            githubTestStatus.value = "Error: Enter a GitHub PAT first."
+            addLog(LogLevel.ERROR, "GitHub connection test aborted: missing token.")
+            return
+        }
+        githubTestStatus.value = "Verifying GitHub token..."
+        addLog(LogLevel.INFO, "Checking GitHub API /user credentials...")
         viewModelScope.launch {
-            githubTestStatus.value = "Testing..."
-            val result = apiService.testGithubToken(githubToken.value, githubOwner.value)
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val client = OkHttpClient.Builder()
+                        .connectTimeout(15, TimeUnit.SECONDS)
+                        .readTimeout(15, TimeUnit.SECONDS)
+                        .build()
+                    val req = Request.Builder()
+                        .url("https://api.github.com/user")
+                        .header("Authorization", "Bearer $token")
+                        .header("Accept", "application/vnd.github+json")
+                        .get()
+                        .build()
+                    client.newCall(req).execute().use { resp ->
+                        if (resp.isSuccessful) {
+                            Result.success("GitHub token verified (HTTP ${resp.code}).")
+                        } else {
+                            Result.failure(Exception("HTTP ${resp.code}: ${resp.message}"))
+                        }
+                    }
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+            }
             result.onSuccess { msg ->
                 githubTestStatus.value = msg
                 addLog(LogLevel.SUCCESS, msg)
             }.onFailure { err ->
-                val msg = "Failed: ${err.message}"
+                val msg = "Failed: ${err.message ?: "Unknown error"}"
                 githubTestStatus.value = msg
-                addLog(LogLevel.ERROR, msg)
+                addLog(LogLevel.ERROR, "GitHub test failed: ${err.message}")
             }
         }
     }
 
-    fun fetchLive12Models() {
-        viewModelScope.launch {
-            addLog(LogLevel.INFO, "Fetching live models list from bansos.gratis...")
-            val result = apiService.fetchModels()
-            result.onSuccess { list ->
-                addLog(LogLevel.SUCCESS, "Fetched ${list.size} live models. Active priority synced.")
-            }.onFailure { err ->
-                addLog(LogLevel.WARNING, "Could not fetch live models: ${err.message}. Using default 12-model list.")
-            }
-        }
+    fun syncModelsFromBansos() {
+        testBansosConnection()
     }
 
-    fun startBuild() {
-        if (isBuilding.value) return
-        if (promptInput.value.trim().isEmpty()) {
-            addLog(LogLevel.WARNING, "Prompt is empty! Please describe your build requirements.")
-            return
-        }
-
-        isBuilding.value = true
-        buildProgress.value = 0.05f
-        currentBuildStep.value = "Initializing Generation Pipeline"
-
-        currentBuildJob = viewModelScope.launch {
-            val targetSoftware = when (selectedCategory.value) {
-                BuildCategory.MINECRAFT_PLUGIN -> mcPluginSoftware.value
-                BuildCategory.MINECRAFT_MOD -> mcModLoader.value
-                BuildCategory.APP_GAME -> if (appGameSubMode.value == AppGameSubMode.ANDROID_APP) "Android Compose App" else "Godot 4 Game (${godotDimension.value.name})"
-                BuildCategory.PANEL_SCRIPT -> "MinxPanel install.sh"
-                BuildCategory.MINE_LAUNCHER -> "Minex Glass Launcher"
-            }
-
-            addLog(LogLevel.INFO, "Starting build for '${repoName.value}' [${selectedCategory.value.label} - $targetSoftware]")
-            
-            // Build AI System instructions
-            val sysPrompt = "You are Nova Build AI, the ultimate autonomous build engine for Android apps, Minecraft plugins, mods, Godot games, and panel scripts. Write complete production files with no placeholders."
-            val userPrompt = "Target: ${selectedCategory.value.label} ($targetSoftware), Java: ${selectedJavaVersion.value}, MC: ${selectedMcVersion.value}\nRepo: ${repoName.value}\nPrompt: ${promptInput.value}"
-
-            var successful = false
-            var finalContent = ""
-            val modelsToTry = if (autoFallback.value) {
-                val list = mutableListOf<String>()
-                val firstIndex = modelPriorityOrder.indexOf(activeModel.value).coerceAtLeast(0)
-                for (i in firstIndex until modelPriorityOrder.size) {
-                    list.add(modelPriorityOrder[i])
-                }
-                // wrap around remaining if any
-                for (i in 0 until firstIndex) {
-                    list.add(modelPriorityOrder[i])
-                }
-                list
-            } else {
-                listOf(activeModel.value)
-            }
-
-            for (model in modelsToTry) {
-                addLog(LogLevel.INFO, "Attempting generation with model: $model", model = model)
-                currentBuildStep.value = "Generating with $model..."
-                buildProgress.value = 0.35f
-
-                val res = apiService.createChatCompletion(model, sysPrompt, userPrompt)
-                if (res.isSuccess) {
-                    finalContent = res.getOrNull().orEmpty()
-                    addLog(LogLevel.SUCCESS, "Generation successful via $model!", model = model)
-                    successful = true
-                    break
-                } else {
-                    val errorMsg = res.exceptionOrNull()?.message ?: "Unknown error"
-                    addLog(LogLevel.AI_SWITCH, "Model $model failed: $errorMsg. Checking auto-fallback...", model = model)
-                    delay(1000)
-                }
-            }
-
-            if (successful) {
-                currentBuildStep.value = "Finalizing build artifacts..."
-                buildProgress.value = 0.85f
-                delay(800)
-                buildProgress.value = 1.0f
-                currentBuildStep.value = "Build Completed!"
-
-                // Save project
-                val existingId = updatingProjectId.value
-                val projectItem = ProjectItem(
-                    id = existingId ?: java.util.UUID.randomUUID().toString(),
-                    name = repoName.value,
-                    category = selectedCategory.value,
-                    targetSoftware = targetSoftware,
-                    javaVersion = selectedJavaVersion.value,
-                    mcVersion = selectedMcVersion.value,
-                    repoName = repoName.value,
-                    prompt = promptInput.value,
-                    status = "Success",
-                    lastUpdated = System.currentTimeMillis(),
-                    logs = liveLogs.take(15).map { "[${it.level}] ${it.message}" },
-                    generatedFilesSummary = finalContent.take(500) + "..."
-                )
-
-                if (existingId != null) {
-                    val index = projectsList.indexOfFirst { it.id == existingId }
-                    if (index >= 0) {
-                        projectsList[index] = projectItem
-                    } else {
-                        projectsList.add(0, projectItem)
-                    }
-                    updatingProjectId.value = null
-                    updatingProjectName.value = null
-                } else {
-                    projectsList.add(0, projectItem)
-                }
-                prefs.saveProjects(projectsList.toList())
-                addLog(LogLevel.SUCCESS, "Project '${repoName.value}' saved to Project Manager.")
-            } else {
-                currentBuildStep.value = "Build Failed"
-                addLog(LogLevel.ERROR, "All candidate models failed or rate-limit hit. Check bansos credentials / quota.")
-            }
-
-            isBuilding.value = false
-        }
-    }
-
-    fun cancelBuild() {
-        currentBuildJob?.cancel()
-        isBuilding.value = false
-        currentBuildStep.value = "Build Cancelled by User"
-        addLog(LogLevel.WARNING, "Active build was cancelled.")
-    }
-
-    fun loadProjectIntoBuild(project: ProjectItem) {
+    fun loadProjectForUpdate(project: ProjectItem) {
         updatingProjectId.value = project.id
         updatingProjectName.value = project.name
-        repoName.value = project.name
-        promptInput.value = project.prompt
         selectedCategory.value = project.category
+        repoName.value = project.repoName
+        promptInput.value = project.prompt
         selectedJavaVersion.value = project.javaVersion
         selectedMcVersion.value = project.mcVersion
-        addLog(LogLevel.INFO, "Loaded '${project.name}' into BuildScreen for update.")
+        when (project.category) {
+            BuildCategory.MINECRAFT_PLUGIN -> mcPluginSoftware.value = project.targetSoftware
+            BuildCategory.MINECRAFT_MOD -> mcModLoader.value = project.targetSoftware
+            BuildCategory.APP_GAME -> {
+                appGameSubMode.value = if (project.targetSoftware.contains("Godot", ignoreCase = true)) {
+                    AppGameSubMode.GODOT_GAME
+                } else {
+                    AppGameSubMode.ANDROID_APP
+                }
+            }
+            BuildCategory.PANEL_SCRIPT -> Unit
+            BuildCategory.MINE_LAUNCHER -> Unit
+        }
+        addLog(LogLevel.INFO, "Loaded '${project.name}' into Build Studio (Update Mode).")
     }
 
     fun cancelUpdateMode() {
         updatingProjectId.value = null
         updatingProjectName.value = null
-        addLog(LogLevel.INFO, "Update mode cancelled.")
+        addLog(LogLevel.INFO, "Exited Update Mode.")
     }
 
-    fun deleteProject(project: ProjectItem) {
-        projectsList.remove(project)
+    fun deleteProject(projectId: String) {
+        val target = projectsList.find { it.id == projectId }
+        projectsList.removeAll { it.id == projectId }
         prefs.saveProjects(projectsList.toList())
-        addLog(LogLevel.INFO, "Deleted project '${project.name}'.")
+        if (updatingProjectId.value == projectId) {
+            updatingProjectId.value = null
+            updatingProjectName.value = null
+        }
+        addLog(LogLevel.WARNING, "Deleted project '${target?.name ?: projectId}'.")
     }
 
-    fun duplicateProject(project: ProjectItem) {
-        val dup = project.copy(
-            id = java.util.UUID.randomUUID().toString(),
-            name = "${project.name}-copy",
-            lastUpdated = System.currentTimeMillis()
-        )
-        projectsList.add(0, dup)
-        prefs.saveProjects(projectsList.toList())
-        addLog(LogLevel.INFO, "Duplicated project '${project.name}' as '${dup.name}'.")
+    fun stopBuild() {
+        currentBuildJob?.cancel()
+        currentBuildJob = null
+        isBuilding.value = false
+        currentBuildStep.value = "Cancelled"
+        buildProgress.value = 0f
+        addLog(LogLevel.WARNING, "Build pipeline stopped by user.")
     }
 
-    fun clearLogs() {
-        liveLogs.clear()
-        addLog(LogLevel.INFO, "Logs console cleared.")
+    fun startBuild() {
+        if (isBuilding.value) return
+        val prompt = promptInput.value.trim()
+        if (prompt.isEmpty()) {
+            addLog(LogLevel.WARNING, "Enter a build prompt before starting.")
+            return
+        }
+
+        val category = selectedCategory.value
+        val targetSoftware = when (category) {
+            BuildCategory.MINECRAFT_PLUGIN -> mcPluginSoftware.value
+            BuildCategory.MINECRAFT_MOD -> mcModLoader.value
+            BuildCategory.APP_GAME -> {
+                if (appGameSubMode.value == AppGameSubMode.ANDROID_APP) {
+                    "Android App (Compose)"
+                } else {
+                    val dimLabel = if (godotDimension.value == GodotDimension.TWO_D) "2D" else "3D"
+                    "Godot 4 $dimLabel (${godotGenre.value})"
+                }
+            }
+            BuildCategory.PANEL_SCRIPT -> "MinxPanel / install.sh"
+            BuildCategory.MINE_LAUNCHER -> "Minex Edition Launcher"
+        }
+
+        val cleanRepo = repoName.value.trim().ifEmpty { "nova-build-project" }
+        val isUpdate = updatingProjectId.value != null
+        val targetUpdateId = updatingProjectId.value
+
+        currentBuildJob = viewModelScope.launch {
+            isBuilding.value = true
+            buildProgress.value = 0.08f
+            currentBuildStep.value = if (isUpdate) "Preparing update blueprint..." else "Initializing Nova Build pipeline..."
+            val sessionLogs = mutableListOf<String>()
+
+            fun record(level: LogLevel, msg: String, model: String? = null) {
+                addLog(level, msg, model)
+                val tag = if (model != null) "[$level][$model]" else "[$level]"
+                sessionLogs.add("$tag $msg")
+            }
+
+            record(
+                LogLevel.INFO,
+                "${if (isUpdate) "Updating" else "Building"} '$cleanRepo' ($targetSoftware | ${selectedJavaVersion.value} | ${selectedMcVersion.value})"
+            )
+
+            val orderedCandidates = buildList {
+                add(activeModel.value)
+                if (autoFallback.value) {
+                    modelPriorityOrder.forEach { m ->
+                        if (!contains(m)) add(m)
+                    }
+                }
+            }
+
+            val systemPrompt = "You are Nova Build AI, an expert autonomous software architect. " +
+                "Produce a concise build plan and file manifest for: ${category.label} ($targetSoftware). " +
+                "Target Java: ${selectedJavaVersion.value}, Version: ${selectedMcVersion.value}."
+
+            var generatedSummary = ""
+            var usedModel = activeModel.value
+            var succeeded = false
+
+            if (bansosApiKey.value.isBlank()) {
+                buildProgress.value = 0.45f
+                currentBuildStep.value = "No API key set — generating offline blueprint..."
+                record(LogLevel.WARNING, "No bansos.gratis API key configured. Generating local blueprint summary.")
+                delay(450)
+                generatedSummary = "Offline Blueprint for $cleanRepo\n" +
+                    "Category: ${category.label}\n" +
+                    "Target: $targetSoftware\n" +
+                    "Java: ${selectedJavaVersion.value} | Version: ${selectedMcVersion.value}\n" +
+                    "Prompt: $prompt\n\n" +
+                    "Add your bansos.gratis API key in Settings for live AI code generation."
+                succeeded = true
+            } else {
+                for ((idx, candidate) in orderedCandidates.withIndex()) {
+                    usedModel = candidate
+                    if (idx > 0) {
+                        record(LogLevel.AI_SWITCH, "Smart Fallback switching to $candidate", model = candidate)
+                    }
+                    buildProgress.value = (0.15f + (idx * 0.06f)).coerceAtMost(0.75f)
+                    currentBuildStep.value = "Generating with $candidate..."
+                    record(LogLevel.INFO, "Requesting completion from $candidate...", model = candidate)
+
+                    val result = apiService.createChatCompletion(
+                        model = candidate,
+                        systemPrompt = systemPrompt,
+                        userPrompt = prompt
+                    )
+                    if (result.isSuccess) {
+                        generatedSummary = result.getOrNull().orEmpty().ifBlank {
+                            "Model $candidate completed with an empty response."
+                        }
+                        if (activeModel.value != candidate) {
+                            activeModel.value = candidate
+                            prefs.activeModel = candidate
+                        }
+                        record(LogLevel.SUCCESS, "Generation completed by $candidate.", model = candidate)
+                        succeeded = true
+                        break
+                    } else {
+                        val errMsg = result.exceptionOrNull()?.message ?: "Unknown error"
+                        record(LogLevel.ERROR, "Model $candidate failed: $errMsg", model = candidate)
+                        if (!autoFallback.value) break
+                    }
+                }
+            }
+
+            buildProgress.value = 0.9f
+            currentBuildStep.value = if (succeeded) "Saving project artifact..." else "Build failed"
+            delay(200)
+
+            val now = System.currentTimeMillis()
+            if (isUpdate && targetUpdateId != null) {
+                val existingIndex = projectsList.indexOfFirst { it.id == targetUpdateId }
+                if (existingIndex >= 0) {
+                    val existing = projectsList[existingIndex]
+                    projectsList[existingIndex] = existing.copy(
+                        name = cleanRepo,
+                        category = category,
+                        targetSoftware = targetSoftware,
+                        javaVersion = selectedJavaVersion.value,
+                        mcVersion = selectedMcVersion.value,
+                        repoName = cleanRepo,
+                        prompt = prompt,
+                        status = if (succeeded) "Updated" else "Failed",
+                        lastUpdated = now,
+                        logs = sessionLogs.toList(),
+                        generatedFilesSummary = if (succeeded) generatedSummary else "Update failed. See logs for details."
+                    )
+                }
+                updatingProjectId.value = null
+                updatingProjectName.value = null
+            } else {
+                val newItem = ProjectItem(
+                    name = cleanRepo,
+                    category = category,
+                    targetSoftware = targetSoftware,
+                    javaVersion = selectedJavaVersion.value,
+                    mcVersion = selectedMcVersion.value,
+                    repoName = cleanRepo,
+                    prompt = prompt,
+                    status = if (succeeded) "Completed" else "Failed",
+                    lastUpdated = now,
+                    logs = sessionLogs.toList(),
+                    generatedFilesSummary = if (succeeded) generatedSummary else "Build failed. See logs for details."
+                )
+                projectsList.add(0, newItem)
+            }
+
+            prefs.saveProjects(projectsList.toList())
+
+            buildProgress.value = 1f
+            currentBuildStep.value = if (succeeded) "Completed ($usedModel)" else "Failed — check Live Console"
+            isBuilding.value = false
+            if (succeeded) {
+                record(LogLevel.SUCCESS, "Build finished successfully for '$cleanRepo'.", model = usedModel)
+            } else {
+                record(LogLevel.ERROR, "All candidate models failed for '$cleanRepo'.")
+            }
+        }
     }
 }
