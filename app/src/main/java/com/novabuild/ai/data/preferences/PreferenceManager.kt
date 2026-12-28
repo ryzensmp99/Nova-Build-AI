@@ -2,7 +2,6 @@ package com.novabuild.ai.data.preferences
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.compose.ui.graphics.Color
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.novabuild.ai.data.model.ColorIntensity
@@ -72,8 +71,9 @@ class PreferenceManager(context: Context) {
             } else {
                 try {
                     val type = object : TypeToken<List<String>>() {}.type
-                    gson.fromJson(json, type) ?: DEFAULT_12_MODELS
-                } catch (e: Exception) {
+                    val parsed: List<String>? = gson.fromJson(json, type)
+                    if (parsed.isNullOrEmpty()) DEFAULT_12_MODELS else parsed
+                } catch (_: Exception) {
                     DEFAULT_12_MODELS
                 }
             }
@@ -100,30 +100,31 @@ class PreferenceManager(context: Context) {
         set(value) = prefs.edit().putInt(KEY_TIMEOUT_MODE, value).apply()
 
     var startColorHex: Long
-        get() = prefs.getLong(KEY_THEME_START_COLOR, 0xFF00E5FF)
+        get() = prefs.getLong(KEY_THEME_START_COLOR, 0xFF00E5FFL)
         set(value) = prefs.edit().putLong(KEY_THEME_START_COLOR, value).apply()
 
     var endColorHex: Long
-        get() = prefs.getLong(KEY_THEME_END_COLOR, 0xFF7000FF)
+        get() = prefs.getLong(KEY_THEME_END_COLOR, 0xFF7000FFL)
         set(value) = prefs.edit().putLong(KEY_THEME_END_COLOR, value).apply()
 
     var colorIntensity: ColorIntensity
         get() {
-            val name = prefs.getString(KEY_THEME_INTENSITY, ColorIntensity.HEAVY.name) ?: ColorIntensity.HEAVY.name
+            val name = prefs.getString(KEY_THEME_INTENSITY, ColorIntensity.HEAVY.name)
             return try {
-                ColorIntensity.valueOf(name)
-            } catch (e: Exception) {
+                if (name != null) ColorIntensity.valueOf(name) else ColorIntensity.HEAVY
+            } catch (_: Exception) {
                 ColorIntensity.HEAVY
             }
         }
         set(value) = prefs.edit().putString(KEY_THEME_INTENSITY, value.name).apply()
 
     fun getSavedProjects(): List<ProjectItem> {
-        val json = prefs.getString(KEY_PROJECTS, null) ?: return emptyList()
+        val json = prefs.getString(KEY_PROJECTS, null)
+        if (json.isNullOrEmpty()) return emptyList()
         return try {
             val type = object : TypeToken<List<ProjectItem>>() {}.type
             gson.fromJson(json, type) ?: emptyList()
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
