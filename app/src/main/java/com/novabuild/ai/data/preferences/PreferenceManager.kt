@@ -8,10 +8,16 @@ import com.novabuild.ai.data.model.ColorIntensity
 import com.novabuild.ai.data.model.ProjectItem
 
 class PreferenceManager(context: Context) {
-    private val prefs: SharedPreferences = context.getSharedPreferences("nova_build_ai_prefs", Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val gson = Gson()
 
+    init {
+        cachedPrefs = prefs
+    }
+
     companion object {
+        const val PREFS_NAME = "nova_build_ai_prefs"
+
         private const val KEY_BANSOS_KEY = "bansos_api_key"
         private const val KEY_BASE_URL = "bansos_base_url"
         private const val KEY_GITHUB_TOKEN = "github_pat"
@@ -22,10 +28,15 @@ class PreferenceManager(context: Context) {
         private const val KEY_AUTO_FIX_CI = "auto_fix_ci_enabled"
         private const val KEY_HAPTICS = "haptics_enabled"
         private const val KEY_TIMEOUT_MODE = "timeout_mode_seconds"
+        const val KEY_REQUEST_TIMEOUT_MINUTES = "request_timeout_minutes"
         private const val KEY_THEME_START_COLOR = "theme_start_color"
         private const val KEY_THEME_END_COLOR = "theme_end_color"
         private const val KEY_THEME_INTENSITY = "theme_intensity"
         private const val KEY_PROJECTS = "saved_projects_json"
+
+        const val DEFAULT_REQUEST_TIMEOUT_MINUTES = 10
+        const val MIN_REQUEST_TIMEOUT_MINUTES = 1
+        const val MAX_REQUEST_TIMEOUT_MINUTES = 60
 
         val DEFAULT_12_MODELS = listOf(
             "claude-opus-5.5",
@@ -41,6 +52,30 @@ class PreferenceManager(context: Context) {
             "deepseek-v4.1-flash-1214",
             "deepseek-v4.1-flash-1017"
         )
+
+        @Volatile
+        private var cachedPrefs: SharedPreferences? = null
+
+        fun getRequestTimeoutMinutes(): Int {
+            return (cachedPrefs?.getInt(KEY_REQUEST_TIMEOUT_MINUTES, DEFAULT_REQUEST_TIMEOUT_MINUTES)
+                ?: DEFAULT_REQUEST_TIMEOUT_MINUTES)
+                .coerceIn(MIN_REQUEST_TIMEOUT_MINUTES, MAX_REQUEST_TIMEOUT_MINUTES)
+        }
+
+        fun getRequestTimeoutMinutes(context: Context): Int {
+            val sp = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            cachedPrefs = sp
+            return sp.getInt(KEY_REQUEST_TIMEOUT_MINUTES, DEFAULT_REQUEST_TIMEOUT_MINUTES)
+                .coerceIn(MIN_REQUEST_TIMEOUT_MINUTES, MAX_REQUEST_TIMEOUT_MINUTES)
+        }
+
+        fun setRequestTimeoutMinutes(context: Context, minutes: Int): Int {
+            val clamped = minutes.coerceIn(MIN_REQUEST_TIMEOUT_MINUTES, MAX_REQUEST_TIMEOUT_MINUTES)
+            val sp = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            cachedPrefs = sp
+            sp.edit().putInt(KEY_REQUEST_TIMEOUT_MINUTES, clamped).apply()
+            return clamped
+        }
     }
 
     var bansosApiKey: String
@@ -99,19 +134,27 @@ class PreferenceManager(context: Context) {
         get() = prefs.getInt(KEY_TIMEOUT_MODE, 45)
         set(value) = prefs.edit().putInt(KEY_TIMEOUT_MODE, value).apply()
 
+    var requestTimeoutMinutes: Int
+        get() = prefs.getInt(KEY_REQUEST_TIMEOUT_MINUTES, DEFAULT_REQUEST_TIMEOUT_MINUTES)
+            .coerceIn(MIN_REQUEST_TIMEOUT_MINUTES, MAX_REQUEST_TIMEOUT_MINUTES)
+        set(value) {
+            val clamped = value.coerceIn(MIN_REQUEST_TIMEOUT_MINUTES, MAX_REQUEST_TIMEOUT_MINUTES)
+            prefs.edit().putInt(KEY_REQUEST_TIMEOUT_MINUTES, clamped).apply()
+        }
+
     var startColorHex: Long
-        get() = prefs.getLong(KEY_THEME_START_COLOR, 0xFF00E5FFL)
+        get() = prefs.getLong(KEY_THEME_START_COLOR, 0xFFFF9100L)
         set(value) = prefs.edit().putLong(KEY_THEME_START_COLOR, value).apply()
 
     var endColorHex: Long
-        get() = prefs.getLong(KEY_THEME_END_COLOR, 0xFF7000FFL)
+        get() = prefs.getLong(KEY_THEME_END_COLOR, 0xFFFF1744L)
         set(value) = prefs.edit().putLong(KEY_THEME_END_COLOR, value).apply()
 
     var colorIntensity: ColorIntensity
         get() {
             val name = prefs.getString(KEY_THEME_INTENSITY, ColorIntensity.HEAVY.name)
             return try {
-                if (name != null) ColorIntensity.valueOf(name) else ColorIntensity.HEAVY
+                ColorIntensity.valueOf(name ?: ColorIntensity.HEAVY.name)
             } catch (_: Exception) {
                 ColorIntensity.HEAVY
             }
@@ -120,17 +163,19 @@ class PreferenceManager(context: Context) {
 
     fun getSavedProjects(): List<ProjectItem> {
         val json = prefs.getString(KEY_PROJECTS, null)
-        if (json.isNullOrEmpty()) return emptyList()
-        return try {
-            val type = object : TypeToken<List<ProjectItem>>() {}.type
-            gson.fromJson(json, type) ?: emptyList()
-        } catch (_: Exception) {
+        return if (json.isNullOrEmpty()) {
             emptyList()
+        } else {
+            try {
+                val type = object : TypeToken<List<ProjectItem>>() {}.type
+                gson.fromJson<List<ProjectItem>>(json, type) ?: emptyList()
+            } catch (_: Exception) {
+                emptyList()
+            }
         }
     }
 
     fun saveProjects(projects: List<ProjectItem>) {
-        val json = gson.toJson(projects)
-        prefs.edit().putString(KEY_PROJECTS, json).apply()
+        prefs.edit().putString(KEY_PROJECTS, gson.toJson(projects)).apply()
     }
 }
