@@ -3,6 +3,7 @@ package com.novabuild.ai.data.remote
 import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import com.novabuild.ai.data.preferences.PreferenceManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -14,17 +15,33 @@ import java.util.concurrent.TimeUnit
 class BansosApiService(
     private val getBaseUrl: () -> String,
     private val getApiKey: () -> String,
-    private val getTimeoutSeconds: () -> Int
+    private val getTimeoutSeconds: () -> Int,
+    private val getTimeoutMinutes: (() -> Int)? = null
 ) {
     private val gson = Gson()
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
+    private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(PreferenceManager.DEFAULT_REQUEST_TIMEOUT_MINUTES.toLong(), TimeUnit.MINUTES)
+        .writeTimeout(PreferenceManager.DEFAULT_REQUEST_TIMEOUT_MINUTES.toLong(), TimeUnit.MINUTES)
+        .build()
+
+    private fun resolveTimeoutMinutes(): Long {
+        val rawMinutes = getTimeoutMinutes?.invoke()
+            ?: PreferenceManager.getRequestTimeoutMinutes()
+        return rawMinutes.coerceIn(
+            PreferenceManager.MIN_REQUEST_TIMEOUT_MINUTES,
+            PreferenceManager.MAX_REQUEST_TIMEOUT_MINUTES
+        ).toLong()
+    }
+
     private fun buildClient(): OkHttpClient {
-        val timeout = getTimeoutSeconds().toLong().coerceIn(15L, 120L)
-        return OkHttpClient.Builder()
-            .connectTimeout(timeout, TimeUnit.SECONDS)
-            .readTimeout(timeout, TimeUnit.SECONDS)
-            .writeTimeout(timeout, TimeUnit.SECONDS)
+        val minutes = resolveTimeoutMinutes()
+        return okHttpClient.newBuilder()
+            .connectTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(minutes, TimeUnit.MINUTES)
+            .writeTimeout(minutes, TimeUnit.MINUTES)
             .build()
     }
 
@@ -108,14 +125,15 @@ class BansosApiService(
                 val json = gson.fromJson(bodyStr, JsonObject::class.java)
                     ?: return@withContext Result.failure(Exception("Empty JSON response from /chat/completions"))
                 val choices = json.getAsJsonArray("choices")
-                if (choices != null && choices.size() > 0) {
-                    val firstChoice = choices[0].asJsonObject
-                    val messageObj = firstChoice.getAsJsonObject("message")
-                    val content = messageObj?.get("content")?.asString.orEmpty()
-                    Result.success(content)
-                } else {
-                    Result.failure(Exception("No completion choices returned by model $model"))
+                if (choices == null || choices.size() == 0) {
+                    return@withContext Result.failure(Exception("No completion choices returned by $model"))
                 }
+                val messageObj = choices[0].asJsonObject.getAsJsonObject("message")
+                val content = messageObj?.get("content")?.asString.orEmpty()
+                if (content.isBlank()) {
+                    return@withContext Result.failure(Exception("Empty response content returned by $model"))
+                }
+                Result.success(content)
             }
         } catch (e: Exception) {
             Result.failure(e)
