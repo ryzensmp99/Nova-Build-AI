@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novabuild.ai.data.model.LogLevel
 import com.novabuild.ai.ui.components.GlassCard
+import com.novabuild.ai.ui.theme.NovaAmber
 import com.novabuild.ai.ui.theme.NovaDarkBg
 import com.novabuild.ai.ui.theme.NovaGreen
 import com.novabuild.ai.ui.theme.NovaRed
@@ -76,7 +78,7 @@ fun LiveScreen(viewModel: NovaBuildViewModel) {
         }
     }
 
-    val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+    val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
 
     Column(
         modifier = Modifier
@@ -84,7 +86,6 @@ fun LiveScreen(viewModel: NovaBuildViewModel) {
             .background(NovaDarkBg)
             .padding(16.dp)
     ) {
-        // Header with View Toggle
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -95,7 +96,6 @@ fun LiveScreen(viewModel: NovaBuildViewModel) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(text = "Live Glass Console", color = NovaTextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
-            // Clean Summary vs Verbose Background Toggle
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -107,124 +107,130 @@ fun LiveScreen(viewModel: NovaBuildViewModel) {
                     text = if (isVerboseMode) "Verbose (Full)" else "Summary View",
                     color = startColor,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Top Summary Glass Card
-        GlassCard(startColor = startColor, endColor = endColor, intensity = intensity) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(text = "ACTIVE MODEL / STATUS", color = NovaTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text(text = viewModel.activeModel.value, color = NovaTextWhite, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(text = "RPM LIMIT", color = NovaTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text(text = "20 RPM • 500M Quota", color = NovaGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Filter & Controls Bar
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                filterOptions.forEach { opt ->
-                    val isOpt = selectedFilter == opt
+                filterOptions.forEach { chip ->
+                    val isSelected = selectedFilter == chip
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (isOpt) startColor else Color(0x18FFFFFF))
-                            .clickable { selectedFilter = opt }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .background(
+                                if (isSelected) {
+                                    Brush.horizontalGradient(listOf(startColor, endColor))
+                                } else {
+                                    Brush.horizontalGradient(listOf(Color(0x22FFFFFF), Color(0x11FFFFFF)))
+                                }
+                            )
+                            .clickable { selectedFilter = chip }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
-                        Text(text = opt, color = if (isOpt) Color.Black else NovaTextWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = chip,
+                            color = if (isSelected) Color.Black else NovaTextWhite,
+                            fontSize = 11.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        )
                     }
                 }
             }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0x22FFFFFF))
-                        .clickable {
-                            val text = viewModel.liveLogs.joinToString("\n") { "[${timeFormat.format(Date(it.timestamp))}] [${it.level}] ${it.message}" }
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("Live Logs", text))
-                            Toast.makeText(context, "All logs copied", Toast.LENGTH_SHORT).show()
-                        }
-                        .padding(8.dp)
-                ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = NovaTextWhite, modifier = Modifier.size(16.dp))
+            Row {
+                IconButton(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val payload = filteredLogs.joinToString("\n") {
+                        "[${timeFormat.format(Date(it.timestamp))}] [${it.level}] ${it.message}"
+                    }
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Live Logs", payload))
+                    Toast.makeText(context, "Console logs copied", Toast.LENGTH_SHORT).show()
+                }) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = NovaTextWhite, modifier = Modifier.size(18.dp))
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0x22FFFFFF))
-                        .clickable { viewModel.clearLogs() }
-                        .padding(8.dp)
-                ) {
-                    Icon(Icons.Default.DeleteSweep, contentDescription = "Clear", tint = NovaRed, modifier = Modifier.size(16.dp))
+                IconButton(onClick = { viewModel.clearLogs() }) {
+                    Icon(Icons.Default.DeleteSweep, contentDescription = "Clear", tint = NovaRed, modifier = Modifier.size(18.dp))
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Terminal Box
-        Box(
+        GlassCard(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF070B14))
-                .padding(12.dp)
+                .fillMaxWidth(),
+            startColor = startColor,
+            endColor = endColor,
+            intensity = intensity
         ) {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(filteredLogs, key = { it.id }) { log ->
-                    val logColor = when (log.level) {
-                        LogLevel.SUCCESS -> NovaGreen
-                        LogLevel.ERROR -> NovaRed
-                        LogLevel.AI_SWITCH -> Color(0xFFFFB703)
-                        LogLevel.WARNING -> Color(0xFFFF9100)
-                        LogLevel.INFO -> NovaTextWhite
-                    }
-                    Row(verticalAlignment = Alignment.Top) {
-                        Text(
-                            text = "[${timeFormat.format(Date(log.timestamp))}] ",
-                            color = NovaTextDim,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
-                        Text(
-                            text = "[${log.level}] ",
-                            color = logColor,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                        Text(
-                            text = log.message,
-                            color = if (isVerboseMode) logColor else NovaTextWhite,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
+            if (filteredLogs.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(text = "No log entries match this filter.", color = NovaTextDim, fontSize = 13.sp)
+                }
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(filteredLogs, key = { it.id }) { entry ->
+                        val levelColor = when (entry.level) {
+                            LogLevel.INFO -> startColor
+                            LogLevel.SUCCESS -> NovaGreen
+                            LogLevel.WARNING -> NovaAmber
+                            LogLevel.ERROR -> NovaRed
+                            LogLevel.AI_SWITCH -> endColor
+                        }
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = timeFormat.format(Date(entry.timestamp)),
+                                    color = NovaTextDim,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "[${entry.level.name}]",
+                                    color = levelColor,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                if (entry.model != null && isVerboseMode) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "(${entry.model})",
+                                        color = endColor,
+                                        fontSize = 10.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                            }
+                            Text(
+                                text = entry.message,
+                                color = NovaTextWhite,
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                            if (isVerboseMode) {
+                                Text(
+                                    text = "id=${entry.id.take(8)}",
+                                    color = NovaTextDim,
+                                    fontSize = 9.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
                     }
                 }
             }
