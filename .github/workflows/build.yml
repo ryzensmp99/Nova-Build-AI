@@ -50,23 +50,43 @@ jobs:
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
           echo "sdk.dir=$SDK_ROOT" > "$GITHUB_WORKSPACE/local.properties"
 
-      - name: Decode Release Keystore (if secret present)
+      - name: Prepare Release Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          KEYSTORE_OUT="$GITHUB_WORKSPACE/app/release.keystore"
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$GITHUB_WORKSPACE/release.keystore"
+            echo "Decoding release keystore from GitHub Secrets into $KEYSTORE_OUT..."
+            echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_OUT"
             {
-              echo "KEYSTORE_FILE=$GITHUB_WORKSPACE/release.keystore"
+              echo "KEYSTORE_FILE=$KEYSTORE_OUT"
               echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
               echo "KEY_ALIAS=$KEY_ALIAS"
               echo "KEY_PASSWORD=$KEY_PASSWORD"
             } >> "$GITHUB_ENV"
           else
-            echo "No release keystore secret provided; building unsigned release APK."
+            echo "No KEYSTORE_BASE64 secret provided; generating release.keystore with keytool..."
+            FALLBACK_PASS="novabuild123"
+            FALLBACK_ALIAS="novabuild"
+            rm -f "$KEYSTORE_OUT"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_OUT" \
+              -alias "$FALLBACK_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$FALLBACK_PASS" \
+              -keypass "$FALLBACK_PASS" \
+              -dname "CN=Nova Build AI, OU=Mobile, O=NovaBuild, L=San Francisco, ST=CA, C=US"
+            {
+              echo "KEYSTORE_FILE=$KEYSTORE_OUT"
+              echo "KEYSTORE_PASSWORD=$FALLBACK_PASS"
+              echo "KEY_ALIAS=$FALLBACK_ALIAS"
+              echo "KEY_PASSWORD=$FALLBACK_PASS"
+            } >> "$GITHUB_ENV"
           fi
 
       - name: Grant Execute Permission to Gradle Wrapper
@@ -75,7 +95,7 @@ jobs:
             chmod +x gradlew
           fi
 
-      - name: Build Release APK
+      - name: Build Signed Release APK
         run: |
           if [ -f "gradlew" ]; then
             ./gradlew assembleRelease --no-daemon --stacktrace
@@ -84,16 +104,23 @@ jobs:
             gradle assembleRelease --no-daemon --stacktrace
           fi
 
-      - name: Find and Stage APK
+      - name: Verify Signed Release APK
         run: |
-          mkdir -p build-output
-          find app/build/outputs/apk/ -name "*.apk" -exec cp {} build-output/ \;
-          ls -la build-output/
-          test -n "$(ls -A build-output/)"
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "ERROR: Signed APK not found at $APK_PATH" >&2
+            find app/build/outputs/apk/ -type f
+            exit 1
+          fi
+          ls -lh "$APK_PATH"
+          APKSIGNER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name "apksigner" 2>/dev/null | head -n 1 || true)"
+          if [ -n "$APKSIGNER" ] && [ -x "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "$APK_PATH"
+          fi
 
-      - name: Upload APK Artifact
+      - name: Upload Signed APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: NovaBuildAI-release-apk
-          path: build-output/*.apk
+          path: app/build/outputs/apk/release/app-release.apk
           retention-days: 14
