@@ -1,5 +1,6 @@
 package com.novabuild.ai.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,6 +56,7 @@ import com.novabuild.ai.ui.components.GlassCard
 import com.novabuild.ai.ui.components.GlowGradientButton
 import com.novabuild.ai.ui.theme.NovaDarkBg
 import com.novabuild.ai.ui.theme.NovaGreen
+import com.novabuild.ai.ui.theme.NovaRed
 import com.novabuild.ai.ui.theme.NovaTextDim
 import com.novabuild.ai.ui.theme.NovaTextWhite
 import com.novabuild.ai.viewmodel.NovaBuildViewModel
@@ -74,6 +76,17 @@ fun SettingsScreen(viewModel: NovaBuildViewModel) {
     var localGhOwner by remember { mutableStateOf(viewModel.githubOwner.value) }
 
     val scrollState = rememberScrollState()
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = startColor,
+        unfocusedBorderColor = Color(0x33FFFFFF),
+        focusedTextColor = NovaTextWhite,
+        unfocusedTextColor = NovaTextWhite,
+        focusedLabelColor = startColor,
+        unfocusedLabelColor = NovaTextDim,
+        cursorColor = startColor,
+        focusedContainerColor = Color(0x220B101D),
+        unfocusedContainerColor = Color(0x220B101D)
+    )
 
     Column(
         modifier = Modifier
@@ -85,7 +98,6 @@ fun SettingsScreen(viewModel: NovaBuildViewModel) {
         Text(text = "Credentials & Studio Settings", color = NovaTextWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 1. Credentials Card
         GlassCard(startColor = startColor, endColor = endColor, intensity = intensity) {
             Column {
                 Text(text = "Bansos.gratis API Configuration", color = startColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -94,287 +106,167 @@ fun SettingsScreen(viewModel: NovaBuildViewModel) {
                     value = localBaseUrl,
                     onValueChange = { localBaseUrl = it },
                     label = { Text("Base URL") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = startColor, unfocusedBorderColor = Color(0x33FFFFFF)),
-                    shape = RoundedCornerShape(10.dp)
+                    colors = fieldColors
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = localKey,
                     onValueChange = { localKey = it },
                     label = { Text("Bansos API Key") },
-                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
                     visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { showApiKey = !showApiKey }) {
-                            Icon(if (showApiKey) Icons.Default.VisibilityOff else Icons.Default.Visibility, null, tint = NovaTextDim)
+                            Icon(
+                                imageVector = if (showApiKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = "Toggle API Key",
+                                tint = NovaTextDim
+                            )
                         }
                     },
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = startColor, unfocusedBorderColor = Color(0x33FFFFFF)),
-                    shape = RoundedCornerShape(10.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = fieldColors
                 )
-
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(text = "GitHub CI / Actions Integration", color = endColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(text = "GitHub Automation", color = endColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = localGhOwner,
                     onValueChange = { localGhOwner = it },
                     label = { Text("GitHub Owner / Username") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = startColor, unfocusedBorderColor = Color(0x33FFFFFF)),
-                    shape = RoundedCornerShape(10.dp)
+                    colors = fieldColors
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = localGhToken,
                     onValueChange = { localGhToken = it },
                     label = { Text("GitHub Personal Access Token") },
-                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
                     visualTransformation = if (showGhToken) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { showGhToken = !showGhToken }) {
-                            Icon(if (showGhToken) Icons.Default.VisibilityOff else Icons.Default.Visibility, null, tint = NovaTextDim)
+                            Icon(
+                                imageVector = if (showGhToken) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = "Toggle Token",
+                                tint = NovaTextDim
+                            )
                         }
                     },
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = startColor, unfocusedBorderColor = Color(0x33FFFFFF)),
-                    shape = RoundedCornerShape(10.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = fieldColors
                 )
-
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlowGradientButton(
-                        text = "Save Credentials",
-                        onClick = { viewModel.saveCredentials(localKey, localBaseUrl, localGhToken, localGhOwner) },
-                        modifier = Modifier.weight(1f),
-                        startColor = startColor,
-                        endColor = endColor,
-                        icon = Icons.Default.Save
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0x22FFFFFF))
-                            .clickable { viewModel.testBansosConnection() }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = "Test Bansos", color = NovaTextWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0x22FFFFFF))
-                            .clickable { viewModel.testGithubConnection() }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = "Test GitHub", color = NovaTextWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0x22FFFFFF))
-                            .clickable { viewModel.fetchLive12Models() }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = "Fetch Models", color = NovaTextWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                if (viewModel.bansosTestStatus.value != null) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(text = viewModel.bansosTestStatus.value.orEmpty(), color = NovaGreen, fontSize = 11.sp)
-                }
-                if (viewModel.githubTestStatus.value != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(text = viewModel.githubTestStatus.value.orEmpty(), color = NovaGreen, fontSize = 11.sp)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        // 2. Exact 12-Model Priority Engine
-        GlassCard(startColor = startColor, endColor = endColor, intensity = intensity) {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(text = "12-Model Priority List", color = startColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text(text = "Most Powerful (#1) -> Fastest (#12)", color = NovaTextDim, fontSize = 11.sp)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0x22FFFFFF))
-                            .clickable { viewModel.resetModelPriority() }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, tint = NovaTextWhite, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(text = "Reset", color = NovaTextWhite, fontSize = 11.sp)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                viewModel.modelPriorityOrder.forEachIndexed { index, modelName ->
-                    val isActive = modelName == viewModel.activeModel.value
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isActive) startColor.copy(alpha = 0.2f) else Color(0x11FFFFFF))
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = "#${index + 1}", color = startColor, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(text = modelName, color = NovaTextWhite, fontSize = 13.sp, fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal)
-                        }
-                        Row {
-                            IconButton(
-                                onClick = { viewModel.moveModelUp(index) },
-                                modifier = Modifier.size(24.dp),
-                                enabled = index > 0
-                            ) {
-                                Icon(Icons.Default.ArrowUpward, contentDescription = "Up", tint = if (index > 0) NovaTextWhite else NovaTextDim)
-                            }
-                            Spacer(modifier = Modifier.width(4.dp))
-                            IconButton(
-                                onClick = { viewModel.moveModelDown(index) },
-                                modifier = Modifier.size(24.dp),
-                                enabled = index < viewModel.modelPriorityOrder.size - 1
-                            ) {
-                                Icon(Icons.Default.ArrowDownward, contentDescription = "Down", tint = if (index < viewModel.modelPriorityOrder.size - 1) NovaTextWhite else NovaTextDim)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        // 3. Engine Toggles
-        GlassCard(startColor = startColor, endColor = endColor, intensity = intensity) {
-            Column {
-                Text(text = "Engine Automation Preferences", color = startColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(text = "Auto Model Fallback (1->12)", color = NovaTextWhite, fontSize = 13.sp)
-                    Switch(
-                        checked = viewModel.autoFallback.value,
-                        onCheckedChange = { viewModel.autoFallback.value = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = startColor)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(text = "Auto-Fix CI Build Failures", color = NovaTextWhite, fontSize = 13.sp)
-                    Switch(
-                        checked = viewModel.autoFixCi.value,
-                        onCheckedChange = { viewModel.autoFixCi.value = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = startColor)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(text = "UI Haptic Feedback", color = NovaTextWhite, fontSize = 13.sp)
-                    Switch(
-                        checked = viewModel.hapticsEnabled.value,
-                        onCheckedChange = { viewModel.hapticsEnabled.value = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = startColor)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        // 4. Dual-Color Gradient Theme Studio + Intensity Control
-        GlassCard(startColor = startColor, endColor = endColor, intensity = intensity) {
-            Column {
-                Text(text = "Dual-Color Gradient Theme Studio", color = startColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Live Gradient Preview Bar
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Brush.horizontalGradient(listOf(startColor, endColor)))
-                )
-
                 Spacer(modifier = Modifier.height(12.dp))
-                Text(text = "Built-in Theme Presets:", color = NovaTextDim, fontSize = 12.sp)
+                GlowGradientButton(
+                    text = "Save Credentials",
+                    onClick = {
+                        viewModel.saveCredentials(localKey, localBaseUrl, localGhToken, localGhOwner)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    startColor = startColor,
+                    endColor = endColor,
+                    icon = Icons.Default.Save
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x22FFFFFF))
+                            .clickable {
+                                viewModel.saveCredentials(localKey, localBaseUrl, localGhToken, localGhOwner)
+                                viewModel.testBansosConnection()
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = "Test Bansos", color = startColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x22FFFFFF))
+                            .clickable {
+                                viewModel.saveCredentials(localKey, localBaseUrl, localGhToken, localGhOwner)
+                                viewModel.testGithubConnection()
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = "Test GitHub", color = endColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                viewModel.bansosTestStatus.value?.let { status ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Bansos: $status",
+                        color = if (status.startsWith("Connected")) NovaGreen else NovaRed,
+                        fontSize = 11.sp
+                    )
+                }
+                viewModel.githubTestStatus.value?.let { status ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "GitHub: $status",
+                        color = if (status.contains("verified")) NovaGreen else NovaRed,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        GlassCard(startColor = startColor, endColor = endColor, intensity = intensity) {
+            Column {
+                Text(text = "Automation & Engine", color = startColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(6.dp))
+                SettingsToggleRow(
+                    title = "Auto / Smart Fallback",
+                    checked = viewModel.autoFallback.value,
+                    accent = startColor,
+                    onCheckedChange = { viewModel.toggleAutoFallback(it) }
+                )
+                SettingsToggleRow(
+                    title = "Auto-Fix CI Errors",
+                    checked = viewModel.autoFixCi.value,
+                    accent = startColor,
+                    onCheckedChange = { viewModel.toggleAutoFixCi(it) }
+                )
+                SettingsToggleRow(
+                    title = "Haptics Feedback",
+                    checked = viewModel.hapticsEnabled.value,
+                    accent = startColor,
+                    onCheckedChange = { viewModel.toggleHaptics(it) }
+                )
                 Spacer(modifier = Modifier.height(8.dp))
+                Text(text = "Request Timeout (${viewModel.timeoutSeconds.value}s)", color = NovaTextDim, fontSize = 12.sp)
+                Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ThemePresets.presets.forEach { preset ->
+                    listOf(15, 30, 45, 60, 90, 120).forEach { sec ->
+                        val selected = viewModel.timeoutSeconds.value == sec
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Brush.horizontalGradient(listOf(preset.startColor, preset.endColor)))
-                                .clickable { viewModel.setTheme(preset.startColor, preset.endColor) }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
-                        ) {
-                            Text(text = preset.name, color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(text = "Color Intensity / Weight:", color = startColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(ColorIntensity.LIGHT, ColorIntensity.HEAVY).forEach { item ->
-                        val isSelected = viewModel.colorIntensity.value == item
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) startColor else Color(0x22FFFFFF))
-                                .clickable { viewModel.setIntensity(item) }
-                                .padding(vertical = 10.dp),
-                            contentAlignment = Alignment.Center
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) startColor.copy(alpha = 0.25f) else Color(0x18FFFFFF))
+                                .clickable { viewModel.setTimeoutSeconds(sec) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
                             Text(
-                                text = item.displayName,
-                                color = if (isSelected) Color.Black else NovaTextWhite,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
+                                text = "${sec}s",
+                                color = if (selected) startColor else NovaTextWhite,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                             )
                         }
                     }
@@ -382,6 +274,170 @@ fun SettingsScreen(viewModel: NovaBuildViewModel) {
             }
         }
 
-        Spacer(modifier = Modifier.height(40.dp))
+        Spacer(modifier = Modifier.height(14.dp))
+
+        GlassCard(startColor = startColor, endColor = endColor, intensity = intensity) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(text = "12-Model Priority (Power -> Fast)", color = startColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Row {
+                        IconButton(onClick = { viewModel.syncModelsFromBansos() }) {
+                            Icon(Icons.Default.CloudSync, contentDescription = "Sync", tint = startColor, modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = { viewModel.resetModelPriority() }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Reset", tint = NovaTextWhite, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                viewModel.modelPriorityOrder.forEachIndexed { index, model ->
+                    val isActive = viewModel.activeModel.value == model
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isActive) startColor.copy(alpha = 0.16f) else Color(0x14FFFFFF))
+                            .clickable { viewModel.selectActiveModel(model) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "#${index + 1}",
+                            color = startColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.width(26.dp)
+                        )
+                        Text(
+                            text = model,
+                            color = if (isActive) NovaTextWhite else NovaTextDim,
+                            fontSize = 12.sp,
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { viewModel.moveModelUp(index) },
+                            enabled = index > 0,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.ArrowUpward,
+                                contentDescription = "Move Up",
+                                tint = if (index > 0) NovaTextWhite else Color(0x33FFFFFF),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.moveModelDown(index) },
+                            enabled = index < viewModel.modelPriorityOrder.lastIndex,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.ArrowDownward,
+                                contentDescription = "Move Down",
+                                tint = if (index < viewModel.modelPriorityOrder.lastIndex) NovaTextWhite else Color(0x33FFFFFF),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        GlassCard(startColor = startColor, endColor = endColor, intensity = intensity) {
+            Column {
+                Text(text = "Dual-Color Theme & Glass Intensity", color = startColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ThemePresets.presets.forEach { preset ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.clickable { viewModel.setTheme(preset.startColor, preset.endColor) }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(preset.startColor, preset.endColor)))
+                                    .border(
+                                        BorderStroke(2.dp, if (startColor == preset.startColor && endColor == preset.endColor) Color.White else Color.Transparent),
+                                        CircleShape
+                                    )
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(text = preset.name.substringBefore(" "), color = NovaTextDim, fontSize = 10.sp)
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(text = "Color Intensity", color = NovaTextDim, fontSize = 12.sp)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    ColorIntensity.entries.forEach { option ->
+                        val selected = intensity == option
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) startColor.copy(alpha = 0.25f) else Color(0x18FFFFFF))
+                                .border(
+                                    BorderStroke(1.dp, if (selected) startColor else Color(0x28FFFFFF)),
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .clickable { viewModel.setIntensity(option) }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = option.displayName,
+                                color = if (selected) startColor else NovaTextWhite,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    title: String,
+    checked: Boolean,
+    accent: Color,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = title, color = NovaTextWhite, fontSize = 13.sp)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.Black,
+                checkedTrackColor = accent,
+                uncheckedThumbColor = NovaTextDim,
+                uncheckedTrackColor = Color(0x33FFFFFF)
+            )
+        )
     }
 }
