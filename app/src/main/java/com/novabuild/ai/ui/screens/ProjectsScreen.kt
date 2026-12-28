@@ -1,5 +1,9 @@
 package com.novabuild.ai.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -40,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,14 +65,17 @@ import java.util.Locale
 fun ProjectsScreen(
     viewModel: NovaBuildViewModel,
     onOpenProjectDetail: (ProjectItem) -> Unit,
-    onViewLogs: (ProjectItem) -> Unit
+    onViewLogs: (ProjectItem) -> Unit,
+    onUpdateProject: (ProjectItem) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val startColor = viewModel.startColor.value
     val endColor = viewModel.endColor.value
     val intensity = viewModel.colorIntensity.value
 
     var selectedFilter by remember { mutableStateOf("All") }
     val filterChips = listOf("All", "Plugins", "Mods", "Apps", "Games", "Panels", "Launcher")
+    val dateFormat = remember { SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault()) }
 
     val filteredProjects = viewModel.projectsList.filter { proj ->
         when (selectedFilter) {
@@ -96,7 +104,6 @@ fun ProjectsScreen(
         )
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Filter Chips
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -109,167 +116,155 @@ fun ProjectsScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .background(
-                            if (isSelected) Brush.horizontalGradient(listOf(startColor, endColor))
-                            else Brush.linearGradient(listOf(Color(0x1AFFFFFF), Color(0x10FFFFFF)))
+                            if (isSelected) {
+                                Brush.horizontalGradient(listOf(startColor, endColor))
+                            } else {
+                                Brush.horizontalGradient(listOf(Color(0x22FFFFFF), Color(0x11FFFFFF)))
+                            }
                         )
                         .clickable { selectedFilter = chip }
-                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
                 ) {
                     Text(
                         text = chip,
                         color = if (isSelected) Color.Black else NovaTextWhite,
                         fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         if (filteredProjects.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(imageVector = Icons.Default.SnippetFolder, contentDescription = null, tint = NovaTextDim, modifier = Modifier.size(54.dp))
+                    Icon(
+                        imageVector = Icons.Default.SnippetFolder,
+                        contentDescription = null,
+                        tint = NovaTextDim,
+                        modifier = Modifier.size(48.dp)
+                    )
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text(text = "No projects found.", color = NovaTextDim, fontSize = 14.sp)
-                    Text(text = "Create a build from the Build tab!", color = NovaTextDim, fontSize = 12.sp)
+                    Text(text = "No projects found for '$selectedFilter'", color = NovaTextDim, fontSize = 14.sp)
                 }
             }
         } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(filteredProjects, key = { it.id }) { project ->
-                    ProjectCardItem(
-                        project = project,
+                    var menuExpanded by remember { mutableStateOf(false) }
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenProjectDetail(project) },
                         startColor = startColor,
                         endColor = endColor,
-                        intensity = intensity,
-                        onCardClick = { onOpenProjectDetail(project) },
-                        onViewLogs = { onViewLogs(project) },
-                        onDuplicate = { viewModel.duplicateProject(project) },
-                        onRebuild = {
-                            viewModel.loadProjectIntoBuild(project)
-                            viewModel.startBuild()
-                        },
-                        onDelete = { viewModel.deleteProject(project) }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun ProjectCardItem(
-    project: ProjectItem,
-    startColor: Color,
-    endColor: Color,
-    intensity: com.novabuild.ai.data.model.ColorIntensity,
-    onCardClick: () -> Unit,
-    onViewLogs: () -> Unit,
-    onDuplicate: () -> Unit,
-    onRebuild: () -> Unit,
-    onDelete: () -> Unit
-) {
-    var menuExpanded by remember { mutableStateOf(false) }
-    val dateFormat = SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault())
-
-    GlassCard(
-        startColor = startColor,
-        endColor = endColor,
-        intensity = intensity,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCardClick() }
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = project.name,
-                        color = NovaTextWhite,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0x3300F5A0))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                        intensity = intensity
                     ) {
-                        Text(text = project.status, color = NovaGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "${project.category.label} • ${project.targetSoftware} • ${project.mcVersion}",
-                    color = NovaTextDim,
-                    fontSize = 12.sp
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Updated: ${dateFormat.format(Date(project.lastUpdated))}",
-                    color = NovaTextDim.copy(alpha = 0.7f),
-                    fontSize = 10.sp
-                )
-            }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = project.name,
+                                        color = NovaTextWhite,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(
+                                                if (project.status == "Failed") NovaRed.copy(alpha = 0.2f)
+                                                else NovaGreen.copy(alpha = 0.2f)
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = project.status,
+                                            color = if (project.status == "Failed") NovaRed else NovaGreen,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "${project.category.label} • ${project.targetSoftware}",
+                                    color = startColor,
+                                    fontSize = 12.sp
+                                )
+                                Text(
+                                    text = "${project.javaVersion} • MC ${project.mcVersion} • ${dateFormat.format(Date(project.lastUpdated))}",
+                                    color = NovaTextDim,
+                                    fontSize = 11.sp
+                                )
+                            }
 
-            // 3-Dot Menu
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(imageVector = Icons.Default.MoreVert, contentDescription = "Actions", tint = NovaTextWhite)
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    modifier = Modifier.background(Color(0xFF0F172A))
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("View Logs", color = NovaTextWhite) },
-                        onClick = {
-                            menuExpanded = false
-                            onViewLogs()
-                        },
-                        leadingIcon = { Icon(Icons.Default.Info, null, tint = startColor) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Export Artifact", color = NovaTextWhite) },
-                        onClick = {
-                            menuExpanded = false
-                        },
-                        leadingIcon = { Icon(Icons.Default.FileDownload, null, tint = NovaTextWhite) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Duplicate Project", color = NovaTextWhite) },
-                        onClick = {
-                            menuExpanded = false
-                            onDuplicate()
-                        },
-                        leadingIcon = { Icon(Icons.Default.SnippetFolder, null, tint = NovaTextWhite) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Rebuild / Retry", color = NovaTextWhite) },
-                        onClick = {
-                            menuExpanded = false
-                            onRebuild()
-                        },
-                        leadingIcon = { Icon(Icons.Default.Refresh, null, tint = NovaGreen) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Delete Project", color = NovaRed) },
-                        onClick = {
-                            menuExpanded = false
-                            onDelete()
-                        },
-                        leadingIcon = { Icon(Icons.Default.Delete, null, tint = NovaRed) }
-                    )
+                            Box {
+                                IconButton(onClick = { menuExpanded = true }) {
+                                    Icon(Icons.Default.MoreVert, contentDescription = "More", tint = NovaTextWhite)
+                                }
+                                DropdownMenu(
+                                    expanded = menuExpanded,
+                                    onDismissRequest = { menuExpanded = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Project Details") },
+                                        leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onOpenProjectDetail(project)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("View Logs") },
+                                        leadingIcon = { Icon(Icons.Default.SnippetFolder, contentDescription = null) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onViewLogs(project)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Update Mode") },
+                                        leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onUpdateProject(project)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Copy Summary") },
+                                        leadingIcon = { Icon(Icons.Default.FileDownload, contentDescription = null) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            clipboard.setPrimaryClip(
+                                                ClipData.newPlainText(project.name, project.generatedFilesSummary)
+                                            )
+                                            Toast.makeText(context, "Summary copied", Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Delete", color = NovaRed) },
+                                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = NovaRed) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            viewModel.deleteProject(project.id)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
